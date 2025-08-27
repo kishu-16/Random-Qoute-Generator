@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Random Quote Generator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #60a5fa;
+      --accent-2: #a78bfa;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(96,165,250,.12), transparent),
+                  radial-gradient(1000px 500px at 90% 90%, rgba(167,139,250,.14), transparent),
+                  var(--bg);
+      color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, "Helvetica Neue", Arial;
+    }
+    .card {
+      width: min(720px, 92vw);
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01));
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 20px; padding: 28px; box-shadow: var(--shadow);
+    }
+    .title { margin: 0 0 14px; font-size: clamp(20px, 2.8vw, 28px); }
+    .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+
+    blockquote { margin: 0; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.5; position: relative; }
+    blockquote::before { content: "\201C"; position: absolute; left: -14px; top: -8px; font-size: 36px; color: var(--accent); opacity: .7; }
+    .author { margin-top: 14px; color: var(--muted); font-style: italic; }
+
+    .row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+    button, a.btn { cursor: pointer; border: 0; border-radius: 12px; padding: 10px 14px; font-weight: 600; color: white; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: var(--shadow);
+      transition: transform .08s ease, filter .15s ease; }
+    button:active, a.btn:active { transform: translateY(1px); }
+    .primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+    .ghost { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); color: var(--text); }
+
+    .small { font-size: 12px; opacity: .9; }
+    .status { min-height: 18px; color: var(--muted); margin-top: 6px; }
+
+    .spinner { width: 18px; height: 18px; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <h1 class="title">Random Quote Generator</h1>
+    <p class="subtitle">Fetches a random quote from APIs. No API key required.</p>
+
+    <blockquote id="quote">Click “New Quote” to begin ✨</blockquote>
+    <div id="author" class="author"></div>
+
+    <div class="row">
+      <button id="newBtn" class="primary" aria-label="Get a new random quote">
+        <span id="btnIcon">🔄</span>
+        <span id="btnText">New Quote</span>
+      </button>
+      <button id="copyBtn" class="ghost" aria-label="Copy quote to clipboard">📋 Copy</button>
+      <a id="tweetBtn" class="btn ghost" target="_blank" rel="noopener" aria-label="Share on Twitter">🐦 Tweet</a>
+    </div>
+
+    <div class="status small" id="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:10px">Tip: press <kbd>Space</kbd> for a new quote.</p>
+  </main>
+
+  <script>
+    const quoteEl = document.getElementById('quote');
+    const authorEl = document.getElementById('author');
+    const statusEl = document.getElementById('status');
+    const newBtn = document.getElementById('newBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const tweetBtn = document.getElementById('tweetBtn');
+    const btnText = document.getElementById('btnText');
+    const btnIcon = document.getElementById('btnIcon');
+
+    const fallbackQuotes = [
+      { text: "Be yourself; everyone else is already taken.", author: "Oscar Wilde" },
+      { text: "The only way to do great work is to love what you do.", author: "Steve Jobs" },
+      { text: "Success is not final, failure is not fatal: It is the courage to continue that counts.", author: "Winston Churchill" },
+      { text: "Happiness depends upon ourselves.", author: "Aristotle" }
+    ];
+
+    async function fetchQuote() {
+      setLoading(true);
+      try {
+        let data;
+        // Try Quotable API first
+        const res1 = await fetch('https://api.quotable.io/random');
+        if (res1.ok) {
+          data = await res1.json();
+          renderQuote({ text: data.content, author: data.author });
+          statusEl.textContent = '';
+          return;
+        }
+        // Fallback to dummyjson
+        const res2 = await fetch('https://dummyjson.com/quotes/random');
+        if (res2.ok) {
+          data = await res2.json();
+          renderQuote({ text: data.quote, author: data.author });
+          statusEl.textContent = '';
+          return;
+        }
+        throw new Error('Both APIs failed');
+      } catch (err) {
+        console.error(err);
+        // Local fallback
+        const local = fallbackQuotes[Math.floor(Math.random() * fallbackQuotes.length)];
+        renderQuote(local);
+        statusEl.textContent = 'Showing offline quote ✨';
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function renderQuote(data) {
+      const text = data?.text || 'Keep going. Everything you need will come to you at the perfect time.';
+      const author = data?.author ? `— ${data.author}` : '';
+      quoteEl.textContent = text;
+      authorEl.textContent = author;
+      const tweet = encodeURIComponent(`${text} ${author}`.trim());
+      tweetBtn.href = `https://twitter.com/intent/tweet?text=${tweet}`;
+    }
+
+    function setLoading(isLoading) {
+      if (isLoading) {
+        btnText.textContent = 'Loading…';
+        btnIcon.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+        newBtn.disabled = true; copyBtn.disabled = true;
+      } else {
+        btnText.textContent = 'New Quote';
+        btnIcon.textContent = '🔄';
+        newBtn.disabled = false; copyBtn.disabled = false;
+      }
+    }
+
+    async function copyQuote() {
+      const text = [quoteEl.textContent, authorEl.textContent].filter(Boolean).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        statusEl.textContent = 'Copied to clipboard!';
+        setTimeout(() => (statusEl.textContent = ''), 1500);
+      } catch {
+        statusEl.textContent = 'Copy failed. Select and copy manually.';
+      }
+    }
+
+    newBtn.addEventListener('click', fetchQuote);
+    copyBtn.addEventListener('click', copyQuote);
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); fetchQuote(); }
+    });
+
+    fetchQuote();
+  </script>
+</body>
+</html>
